@@ -103,7 +103,21 @@ const size = () => { const r = $("app").getBoundingClientRect(); W = r.width; H 
 const TOP = () => -30, FLOOR = () => H*.03, yOf = ml => H-FLOOR()-(H-FLOOR()-TOP())*clamp(ml/S.goal,0,1), mlOf = px => px/(H-FLOOR()-TOP())*S.goal;
 const push = (x,force,wide=5) => { const c = x/7; for (let i = 0; i < N; i++) { const d = (i-c)/wide; v[i] += force*Math.exp(-d*d); } };
 const splash = (x,n,up) => { if (calm.matches) return; const s = surface(x); for (let i = 0; i < n; i++) drops.push({ x:x+(Math.random()-.5)*26, y:s-2, vx:(Math.random()-.5)*150, vy:-up*(.5+Math.random()*.7), r:1.6+Math.random()*3 }); };
-const wave = (x,k) => calm.matches ? 0 : k ? Math.sin(x/88+t*.9+2)*5+Math.sin(x/47-t*1.3)*2.4 : Math.sin(x/104-t*1.05)*4.2+Math.sin(x/53+t*1.6+1)*1.8;
+// ---- Tilting the phone: the surface wants to stay level with the ground, runs past that, and swings back
+const K = { on:false, x:0, lean:0, s:0, v:0, m:0, hit:0 };
+const feel = e => { const a = e.accelerationIncludingGravity; if (!a || a.x === null) return; const sign = typeof DeviceMotionEvent.requestPermission === "function" ? 1 : -1, down = Math.hypot(a.y,(a.z||0)*.6); K.on = true; K.x = clamp(a.x*sign/Math.max(4,down),-1.1,1.1); };
+let asked = false;
+// An iPhone gives its motion only after a tap and a yes. Asked for when the duck is tapped, not at every start
+const motion = () => { if (K.on || asked || calm.matches || typeof DeviceMotionEvent === "undefined") return; const ask = DeviceMotionEvent.requestPermission; if (typeof ask !== "function") return; asked = true; ask.call(DeviceMotionEvent).then(a => { if (a === "granted") { addEventListener("devicemotion",feel); K.v += 2.4; } }).catch(() => { asked = false; }); };
+if (typeof DeviceMotionEvent !== "undefined" && typeof DeviceMotionEvent.requestPermission !== "function") addEventListener("devicemotion",feel);
+const tiltStep = dt => {
+  K.lean += (K.x-K.lean)*Math.min(1,dt*9); K.v += ((-K.lean*.8-K.s)*30-K.v*2.1)*dt; K.s = clamp(K.s+K.v*dt,-.95,.95);
+  // Never more swing than there is water below it or air above it
+  const most = Math.max(0,Math.min(W*.42,(H-level)*.8+10,level+30)); K.m = clamp(K.s*W/2,-most,most)/(W/2);
+  const fast = Math.abs(K.v); if (fast > .5) push(K.v < 0 ? W : 0,-fast*26*dt*60,5);
+  if (fast > 1.7 && t > K.hit && most > 24) { K.hit = t+.3; splash(K.v < 0 ? W-16 : 16,Math.min(9,fast*3|0),150+fast*45); }
+};
+const wave = (x,k) => calm.matches ? 0 : (x-W/2)*K.m*(k ? .86 : 1)+(k ? Math.sin(x/88+t*.9+2)*5+Math.sin(x/47-t*1.3)*2.4 : Math.sin(x/104-t*1.05)*4.2+Math.sin(x/53+t*1.6+1)*1.8);
 const surface = x => level+wave(x,0)+(y[clamp(Math.round(x/7),0,N-1)]||0);
 const shape = k => { g.beginPath(); g.moveTo(0,H); for (let i = 0; i < N; i++) { const x = i*7; g.lineTo(x,level+wave(x,k)+y[i]*(k ? .55 : 1)-(k ? 5 : 0)); } g.lineTo(W+14,H); g.closePath(); };
 const duck = (x,top,z,lean) => {
@@ -129,12 +143,12 @@ const duckStep = dt => {
   }
   if (party && !party.done) { party.done = true; D.a = 0; splash(D.x,26,430); push(D.x,340,8); plop(0); chime(.12); party.burst = t+1.5; setTimeout(() => { $("middle").classList.remove("party"); $("say").animate([{transform:"scale(.7)"},{transform:"scale(1.12)"},{transform:"none"}],{duration:480,easing:"ease-out"}); },380); }
   if (party && now > 3.4) party = null;
-  const under = isFull(), side = !under && Math.abs(level-H*.47) < H*.13, tx = under ? W/2+Math.sin(t*.5)*W*.07 : side ? 36 : W*(.5+.27*Math.sin(t*.13+.8)), ty = under ? H*.24+Math.sin(t*1.1)*7 : surface(D.x);
+  const under = isFull(), side = !under && Math.abs(level-H*.47) < H*.13, go = Math.abs(K.lean) < (side ? .2 : .06) ? 0 : K.lean, tx = clamp(W/2+(under ? Math.sin(t*.5)*W*.07 : side && !go ? 36-W/2 : W*.27*Math.sin(t*.13+.8))*(1-Math.min(1,Math.abs(go)*3))+go*W*(under ? .5 : .75),36,W-36), ty = under ? H*.24+Math.sin(t*1.1)*7 : surface(D.x);
   D.z += ((under ? 104 : side ? 60 : 84)-D.z)*Math.min(1,dt*4);
   D.vx += ((tx-D.x)*(under ? 14 : 7)-D.vx*5)*dt; D.x += D.vx*dt;
   const pull = under ? 16 : 260; D.vy += ((ty-D.y)*pull-D.vy*(under ? 5.4 : 17))*dt; D.y += D.vy*dt;
   if (D.hop > 0) { D.hop = Math.max(0,D.hop-dt/.5); }
-  const slope = under ? Math.sin(t*.9)*.16 : clamp(Math.atan((surface(D.x+16)-surface(D.x-16))/32)*.9,-.6,.6); D.a += (slope-D.a)*Math.min(1,dt*8);
+  const slope = under ? Math.sin(t*.9)*.16+clamp(D.vx/W*.5-K.lean*.35,-.6,.6) : clamp(Math.atan((surface(D.x+16)-surface(D.x-16))/32)*.9,-.6,.6); D.a += (slope-D.a)*Math.min(1,dt*8);
 };
 const duckDraw = () => duck(D.x,D.y-(D.hop ? 46*4*D.hop*(1-D.hop) : 0),D.z,D.a);
 // ---- Sounds, made on the spot. They keep silent when the iPhone is on silent
@@ -148,6 +162,7 @@ const draw = dt => {
   // The level follows the finger closely, and settles softly after it
   if (calm.matches) level = goal; else if (party && !drag?.on && now < .42) { level += (goal-level)*Math.min(1,dt*9); speed = 0; } else { const pull = drag?.on ? 320 : 90, slow = drag?.on ? 32 : 13; speed += ((goal-level)*pull-speed*slow)*dt; level += speed*dt; }
   for (let i = 0; i < N; i++) { const l = y[i-1]??y[i], r = y[i+1]??y[i]; v[i] += ((l+r-2*y[i])*420-y[i]*26-v[i]*2.6)*dt; } for (let i = 0; i < N; i++) y[i] = clamp(y[i]+v[i]*dt,-70,70);
+  if (!calm.matches) tiltStep(dt);
   g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
   duckStep(dt); if (paused) return;
   g.fillStyle = dark ? "#2C6C9A" : "#BFE3F7"; shape(1); g.fill(); duckDraw();
@@ -161,9 +176,9 @@ const draw = dt => {
   if (!calm.matches && deep > 60 && Math.random() < dt*(S.ml >= S.goal ? 7 : 1.3)) bubbles.push({ x:Math.random()*W, y:H+6, r:1.5+Math.random()*3.6, s:28+Math.random()*46, p:Math.random()*7 });
   if (party?.burst > t) for (let i = 0; i < 2; i++) if (Math.random() < dt*42) bubbles.push({ x:Math.random()*W, y:H+10, r:2.5+Math.random()**2*13, s:170+Math.random()*260, p:Math.random()*7 });
   g.lineWidth = 1.1; g.strokeStyle = dark ? "rgba(200,232,255,.45)" : "rgba(255,255,255,.75)";
-  bubbles = bubbles.filter(b => { b.y -= b.s*dt; const x = b.x+Math.sin(t*2+b.p)*4; if (b.y < surface(x)+b.r) { push(x,-14,1.6); return false; } g.beginPath(); g.arc(x,b.y,b.r,0,7); g.stroke(); return true; });
+  bubbles = bubbles.filter(b => { b.y -= b.s*dt; b.x -= K.lean*b.s*.8*dt; const x = b.x+Math.sin(t*2+b.p)*4; if (b.y < surface(x)+b.r) { push(x,-14,1.6); return false; } g.beginPath(); g.arc(x,b.y,b.r,0,7); g.stroke(); return true; });
   g.fillStyle = dark ? "#4FA6DD" : "#74C1EC";
-  drops = drops.filter(d => { d.vy += 900*dt; d.x += d.vx*dt; d.y += d.vy*dt; if (d.vy > 0 && d.y > surface(d.x)) { push(d.x,d.r*16,1.8); return false; } g.beginPath(); g.arc(d.x,d.y,d.r,0,7); g.fill(); return d.y < H+20; });
+  drops = drops.filter(d => { d.vy += 900*dt; d.vx += K.lean*700*dt; d.x += d.vx*dt; d.y += d.vy*dt; if (d.vy > 0 && d.y > surface(d.x)) { push(d.x,d.r*16,1.8); return false; } g.beginPath(); g.arc(d.x,d.y,d.r,0,7); g.fill(); return d.y < H+20; });
 };
 let paused = false, last = 0; const loop = now => { const dt = Math.min(.033,(now-last)/1000||.016); last = now; t += dt; paused = true; draw(dt/2); paused = false; draw(dt/2); requestAnimationFrame(loop); };
 
@@ -190,7 +205,7 @@ app.addEventListener("pointermove",e => {
 const up = e => {
   if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; wake();
   if (d.on) { const more = S.ml-d.real; tellPlus(0); show(); save(); if (more > 0 && S.ml < S.goal) plop(0); if (more > 0) { push(d.x,-130,6); splash(d.x,Math.min(14,4+more/60|0),250); if (S.ml >= S.goal && d.real < S.goal) celebrate(); } }
-  else if (d.goal && e.type === "pointerup") open(); else if (!$("set").hidden && e.type === "pointerup") close(); else if (e.type === "pointerup" && !party && Math.hypot(d.x-D.x,d.y-(D.y-D.z*.2)) < D.z*.6) { D.hop = 1; squeak(); push(D.x,120,4); }
+  else if (d.goal && e.type === "pointerup") open(); else if (!$("set").hidden && e.type === "pointerup") close(); else if (e.type === "pointerup" && !party && Math.hypot(d.x-D.x,d.y-(D.y-D.z*.2)) < D.z*.6) { D.hop = 1; motion(); squeak(); push(D.x,120,4); }
 };
 app.addEventListener("pointerup",up); app.addEventListener("pointercancel",up);
 app.addEventListener("keydown",e => { if (e.target !== app) return; const k = { ArrowUp:STEP, ArrowRight:STEP, ArrowDown:-STEP, ArrowLeft:-STEP, PageUp:250, PageDown:-250 }[e.key]; if (!k) return; e.preventDefault(); S.ml = clamp(S.ml+k,0,Math.max(S.goal,S.ml)); push(W/2,k > 0 ? -110 : 110,8); show(); save(); if (S.ml >= S.goal && S.ml-k < S.goal) celebrate(); });
