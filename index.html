@@ -178,7 +178,9 @@ app.addEventListener("pointermove",e => {
   if (!drag || e.pointerId !== drag.id) return; const p = at(e), far = drag.y0-p.y;
   if (!drag.on) { if (Math.abs(far) < 7) return; drag.on = true; drag.y0 = p.y; party = null; $("middle").classList.remove("party"); close(); show(); return; }
   // Past the end the water resists
-  const raw = drag.ml0+mlOf(drag.y0-p.y), over = raw < 0 ? raw : raw > S.goal ? raw-S.goal : 0, base = clamp(raw,0,S.goal), ml = Math.round(base/STEP)*STEP, room = H-FLOOR()-TOP();
+  // A finger cannot go behind the clock. So close to the top the water runs ahead of it, and is full when the finger is just below the clock
+  let raw = drag.ml0+mlOf(drag.y0-p.y); if (raw < S.goal) raw += (S.goal-raw)*clamp((H*.21-p.y)/(H*.105),0,1)*clamp((raw/S.goal-.72)/.08,0,1)*clamp((drag.y0-p.y)/60,0,1);
+  const over = raw < 0 ? raw : raw > S.goal ? raw-S.goal : 0, base = clamp(raw,0,S.goal), ml = Math.round(base/STEP)*STEP, room = H-FLOOR()-TOP();
   drag.level = H-FLOOR()-room*base/S.goal-Math.sign(over)*Math.min(H*.03,Math.abs(over)/S.goal*room*.15);
   const vy = (p.y-drag.y)/Math.max(8,e.timeStamp-drag.time); push(p.x,clamp(vy,-2.2,2.2)*75,7); if (vy < -1.1 && Math.random() < .3) splash(p.x,2,170);
   drag.x = p.x; drag.y = p.y; drag.time = e.timeStamp;
