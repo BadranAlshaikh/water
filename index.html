@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Water</title>
+<meta name="description" content="Drag the water up when you drink.">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Water">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+:root{color-scheme:light;--air:#F7F9FC;--ink:#0B2536;--soft:#1D4257;--glass:#FFFFFF9E;--rim:#FFFFFFD9;--press:#FFFFFFE6;--room:#DCE3EA}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--air:#0B1118;--ink:#FFFFFF;--soft:#E3F0F8;--glass:#0B2A40A6;--rim:#FFFFFF38;--press:#0B2A40E0;--room:#05080C}}
+:root[data-theme=dark]{color-scheme:dark;--air:#0B1118;--ink:#FFFFFF;--soft:#E3F0F8;--glass:#0B2A40A6;--rim:#FFFFFF38;--press:#0B2A40E0;--room:#05080C}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--room)}
+body{font:17px/1.3 -apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,"Helvetica Neue",sans-serif;color:var(--ink);display:grid;place-items:center}
+button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#app{position:relative;width:100%;height:100dvh;overflow:hidden;background:var(--air);touch-action:none;cursor:grab;outline-offset:-6px}
+#app:active{cursor:grabbing}
+@media(min-width:600px) and (min-height:600px){#app{width:min(430px,48dvh);min-width:380px;height:min(900px,94dvh);border-radius:48px;box-shadow:0 24px 60px #0003}}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#middle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;text-align:center}
+#plus{height:44px;font-size:34px;font-weight:300;color:var(--soft);opacity:0;transform:translateY(10px);transition:opacity .18s,transform .25s;font-variant-numeric:tabular-nums}
+#plus.on{opacity:1;transform:none}
+#count{position:relative;display:flex;align-items:baseline;font-size:clamp(84px,27vw,112px);font-weight:200;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
+@media(min-width:600px){#count{font-size:108px}}
+#digits{display:flex;height:1.08em;overflow:hidden}
+.d{display:block;height:1.08em}.d i{display:block;font-style:normal;height:1.08em;line-height:1.08em}.d div{transition:transform .32s cubic-bezier(.25,.9,.3,1)}
+#unit{position:absolute;inset-inline-start:100%;bottom:.62em;margin-inline-start:6px;font-size:21px;font-weight:400;letter-spacing:0}
+#say{margin-top:6px;font-size:19px;color:var(--soft);min-height:26px}
+#streak{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:17px;font-weight:600}#streak svg{width:17px;height:21px}#say,#streak{transition:opacity .3s}.party :is(#say,#streak){opacity:0}
+#goal{pointer-events:auto;margin-top:22px;min-height:46px;padding:0 20px;border-radius:23px;background:var(--glass);box-shadow:inset 0 0 0 1px var(--rim),0 4px 14px #0B253614;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);font-weight:500;touch-action:none}
+#goal:active{background:var(--press)}
+#set{pointer-events:auto;margin-top:22px;width:300px;padding:14px;border-radius:30px;background:var(--press);box-shadow:inset 0 0 0 1px var(--rim),0 12px 34px #0B253626;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);animation:in .28s cubic-bezier(.2,1.2,.4,1);cursor:default}
+@keyframes in{from{opacity:0;transform:scale(.86)}}
+[hidden]{display:none!important}
+.line{display:flex;align-items:center;justify-content:space-between}.line button{width:50px;height:50px;border-radius:25px;font-size:28px;font-weight:300;background:var(--glass);box-shadow:inset 0 0 0 1px #0B25361F}
+#now{font-size:24px;font-weight:500;font-variant-numeric:tabular-nums}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0}.quick button{height:44px;border-radius:15px;font-size:15px;font-weight:500;background:var(--glass)}.quick [aria-pressed=true]{background:var(--ink);color:var(--air)}
+#ok{width:100%;height:48px;border-radius:24px;background:#0A6CE0;color:#fff;font-weight:600}
+@media(max-height:600px){#set{margin-top:10px}#plus{height:30px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* From the Home Screen: the water goes behind the clock, and a soft tint keeps the white clock readable on the light background */
+@media(display-mode:standalone){html,body{background:#3C9ADB}#app{height:100vh}#app::after{content:"";position:absolute;inset:0 0 auto;height:calc(env(safe-area-inset-top) + 14px);background:linear-gradient(#3F86B6A6,#3F86B600);pointer-events:none}}
+</style>
+</head>
+<body>
+<main id="app" tabindex="0" role="slider" aria-label="Water today" aria-valuemin="0" aria-orientation="vertical">
+  <canvas id="water" aria-hidden="true"></canvas>
+  <div id="middle">
+    <div id="plus" aria-hidden="true">+50 ml</div>
+    <div id="count"><div id="digits" aria-hidden="true"></div><span id="unit">ml</span></div>
+    <div id="say"></div>
+    <div id="streak" hidden><svg viewBox="-7 -9 14 17.4" aria-hidden="true"><path fill="#F26A1B" d="M.6-8C1.4-4.6 5.8-2.6 5.8 2 5.8 5.4 3.2 7.4 0 7.4-3.2 7.4-5.8 5.4-5.8 2-5.8-.4-4.4-2-3.4-3.2-3-1.8-2.2-1.2-1.6-1.2-1.8-4-1-6.6.6-8Z"/><ellipse cy="4" rx="2.5" ry="3.1" fill="#FFC84A"/></svg><span></span></div>
+    <button id="goal"></button>
+    <div id="set" role="group" aria-label="Daily goal" hidden>
+      <div class="line"><button id="less" aria-label="Lower goal">−</button><span id="now" aria-live="polite"></span><button id="more" aria-label="Higher goal">+</button></div>
+      <div class="quick"><button data-g="1500">1,500</button><button data-g="2000">2,000</button><button data-g="3000">3,000</button><button data-g="4000">4,000</button></div>
+      <button id="ok">Done</button>
+    </div>
+  </div>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id), KEY = "water-1", STEP = 50, LOW = 500, HIGH = 6000, say = n => n.toLocaleString("en-US"), clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const dayKey = () => { const d = new Date(); return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate(); };
+let S; try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) {} if (!S || !S.goal) S = { goal:2000, day:dayKey(), ml:0 };
+// Days in a row that were full
+const yesterday = () => { const d = new Date(); d.setDate(d.getDate()-1); return d.getFullYear()+"-"+(d.getMonth()+1)+"-"+d.getDate(); };
+if (S.streak === undefined) { S.streak = 0; S.last = null; S.was = null; }
+const count = () => { const full = S.ml >= S.goal; if (full && S.last !== S.day) { S.was = [S.streak,S.last]; S.streak = S.last === yesterday() ? S.streak+1 : 1; S.last = S.day; } else if (!full && S.last === S.day && S.was) { [S.streak,S.last] = S.was; S.was = null; } };
+const save = () => { try { localStorage.setItem(KEY,JSON.stringify(S)); } catch (e) {} };
+// Each day starts with an empty glass
+const newDay = () => { if (S.day !== dayKey()) { S.day = dayKey(); S.ml = 0; save(); show(); } };
+
+// ---- The number: each figure rolls to its new place
+let wasText = "";
+let drag = null;
+const show = () => {
+  const text = say(S.ml), box = $("digits"), left = S.goal-S.ml, full = left <= 0;
+  if (text.length !== wasText.length) box.replaceChildren(...[...text].map(ch => { const d = document.createElement("span"); d.className = "d"; const r = document.createElement("div"); if (/\d/.test(ch)) { r.innerHTML = "0123456789".split("").map(n => "<i>"+n+"</i>").join(""); r.style.transform = "translateY("+(-ch*10)+"%)"; r.dataset.n = 1; } else r.innerHTML = "<i>"+ch+"</i>"; d.append(r); return d; }));
+  else [...text].forEach((ch,i) => { const r = box.children[i].firstChild; if (r.dataset.n) r.style.transform = "translateY("+(-ch*10)+"%)"; });
+  wasText = text;
+  $("say").textContent = full ? "Full for today" : S.ml ? say(left)+" ml to go" : "Drag up when you drink";
+  if (!drag?.on) count(); $("streak").hidden = !full || !!drag?.on; $("streak").lastChild.textContent = S.streak > 1 ? S.streak+" days in a row" : "First full day";
+  $("goal").textContent = "Goal "+say(S.goal)+" ml"; $("now").textContent = say(S.goal)+" ml"; $("less").disabled = S.goal <= LOW; $("more").disabled = S.goal >= HIGH;
+  document.querySelectorAll("[data-g]").forEach(b => b.setAttribute("aria-pressed",+b.dataset.g === S.goal));
+  const a = $("app"); a.setAttribute("aria-valuemax",S.goal); a.setAttribute("aria-valuenow",Math.min(S.ml,S.goal)); a.setAttribute("aria-valuetext",say(S.ml)+" of "+say(S.goal)+" ml");
+};
+
+// ---- The water: a row of small columns that pull on each other, under slow waves
+const calm = matchMedia("(prefers-reduced-motion:reduce)"), cv = $("water"), g = cv.getContext("2d");
+let W = 0, H = 0, dpr = 1, N = 0, y = [], v = [], level = 0, speed = 0, drops = [], bubbles = [], t = 0, dark = false;
+const size = () => { const r = $("app").getBoundingClientRect(); W = r.width; H = r.height; dpr = Math.min(2.5,devicePixelRatio||1); cv.width = W*dpr; cv.height = H*dpr; N = Math.ceil(W/7)+2; y = Array(N).fill(0); v = Array(N).fill(0); dark = getComputedStyle(document.documentElement).colorScheme.includes("dark"); };
+// A full glass fills the whole screen, an empty one has a little water at the bottom, so that there is something to pull
+const TOP = () => -30, FLOOR = () => H*.03, yOf = ml => H-FLOOR()-(H-FLOOR()-TOP())*clamp(ml/S.goal,0,1), mlOf = px => px/(H-FLOOR()-TOP())*S.goal;
+const push = (x,force,wide=5) => { const c = x/7; for (let i = 0; i < N; i++) { const d = (i-c)/wide; v[i] += force*Math.exp(-d*d); } };
+const splash = (x,n,up) => { if (calm.matches) return; const s = surface(x); for (let i = 0; i < n; i++) drops.push({ x:x+(Math.random()-.5)*26, y:s-2, vx:(Math.random()-.5)*150, vy:-up*(.5+Math.random()*.7), r:1.6+Math.random()*3 }); };
+const wave = (x,k) => calm.matches ? 0 : k ? Math.sin(x/88+t*.9+2)*5+Math.sin(x/47-t*1.3)*2.4 : Math.sin(x/104-t*1.05)*4.2+Math.sin(x/53+t*1.6+1)*1.8;
+const surface = x => level+wave(x,0)+(y[clamp(Math.round(x/7),0,N-1)]||0);
+const shape = k => { g.beginPath(); g.moveTo(0,H); for (let i = 0; i < N; i++) { const x = i*7; g.lineTo(x,level+wave(x,k)+y[i]*(k ? .55 : 1)-(k ? 5 : 0)); } g.lineTo(W+14,H); g.closePath(); };
+const duck = (x,top,z,lean) => {
+  g.save(); g.translate(x,top); g.rotate(lean); g.scale(z/100,z/100); g.translate(-50,-74);
+  const grad = (cx,cy,rad,list) => { const q = g.createRadialGradient(cx,cy,2,cx,cy,rad); list.forEach((c,i) => q.addColorStop(i/(list.length-1),c)); return q; };
+  // Body with the tail up, wing, then head and beak
+  g.beginPath(); g.moveTo(8,48); g.bezierCurveTo(6,40,12,36,18,42); g.bezierCurveTo(26,50,36,50,46,46); g.bezierCurveTo(62,42,88,46,90,64); g.bezierCurveTo(92,84,72,92,50,92); g.bezierCurveTo(24,92,10,76,8,48); g.closePath(); g.fillStyle = grad(44,50,58,["#FFF08A","#FFD633","#F2AE12"]); g.fill();
+  g.beginPath(); g.moveTo(30,60); g.bezierCurveTo(36,54,52,54,60,60); g.bezierCurveTo(58,74,40,78,28,70); g.bezierCurveTo(33,68,33,64,30,60); g.closePath(); g.fillStyle = "rgba(226,146,8,.38)"; g.fill();
+  g.beginPath(); g.moveTo(84,30); g.bezierCurveTo(92,27,100,29,99,33); g.bezierCurveTo(98,36,94,36,90,37); g.bezierCurveTo(95,38,95,42,89,43); g.bezierCurveTo(84,43,80,40,79,36); g.closePath(); g.fillStyle = grad(86,31,18,["#FF9A4D","#F4701F","#D9540C"]); g.fill();
+  g.beginPath(); g.arc(67,29,21,0,7); g.fillStyle = grad(60,20,34,["#FFF49C","#FFD938","#F3B116"]); g.fill();
+  g.beginPath(); g.ellipse(74,25,3.7,4.5,0,0,7); g.fillStyle = "#1A1D26"; g.fill(); g.beginPath(); g.arc(75.4,23.4,1.4,0,7); g.fillStyle = "#FFF"; g.fill();
+  g.beginPath(); g.ellipse(58,16,7,3.6,-.6,0,7); g.fillStyle = "rgba(255,255,255,.55)"; g.fill();
+  g.restore();
+};
+// ---- Where the duck is: on the water, or once the glass is full, swimming above the number
+let party = null, D = { x:0, y:0, vx:0, vy:0, a:0, z:84, hop:0 };
+const isFull = () => S.ml >= S.goal && !drag?.on;
+const duckStep = dt => {
+  const now = party ? t-party.at : 0;
+  if (party && now < 1.12) {
+    // The hop, once around, and the landing
+    const u = clamp((now-.42)/.7,0,1), base = surface(W/2); D.x += (W/2-D.x)*Math.min(1,dt*9); D.y = base-Math.min(H*.17,130)*4*u*(1-u); D.a = u*Math.PI*2; D.z += (96-D.z)*dt*6; D.vx = 0; D.vy = 420; return;
+  }
+  if (party && !party.done) { party.done = true; D.a = 0; splash(D.x,26,430); push(D.x,340,8); plop(0); chime(.12); party.burst = t+1.5; setTimeout(() => { $("middle").classList.remove("party"); $("say").animate([{transform:"scale(.7)"},{transform:"scale(1.12)"},{transform:"none"}],{duration:480,easing:"ease-out"}); },380); }
+  if (party && now > 3.4) party = null;
+  const under = isFull(), side = !under && Math.abs(level-H*.47) < H*.13, tx = under ? W/2+Math.sin(t*.5)*W*.07 : side ? 36 : W*(.5+.27*Math.sin(t*.13+.8)), ty = under ? H*.24+Math.sin(t*1.1)*7 : surface(D.x);
+  D.z += ((under ? 104 : side ? 60 : 84)-D.z)*Math.min(1,dt*4);
+  D.vx += ((tx-D.x)*(under ? 14 : 7)-D.vx*5)*dt; D.x += D.vx*dt;
+  const pull = under ? 16 : 260; D.vy += ((ty-D.y)*pull-D.vy*(under ? 5.4 : 17))*dt; D.y += D.vy*dt;
+  if (D.hop > 0) { D.hop = Math.max(0,D.hop-dt/.5); }
+  const slope = under ? Math.sin(t*.9)*.16 : clamp(Math.atan((surface(D.x+16)-surface(D.x-16))/32)*.9,-.6,.6); D.a += (slope-D.a)*Math.min(1,dt*8);
+};
+const duckDraw = () => duck(D.x,D.y-(D.hop ? 46*4*D.hop*(1-D.hop) : 0),D.z,D.a);
+// ---- Sounds, made on the spot. They keep silent when the iPhone is on silent
+let au; const wake = () => { try { au ||= new (window.AudioContext||window.webkitAudioContext)(); au.resume(); } catch (e) {} };
+const tone = (from,to,at,long,loud,type="sine") => { if (!au) return; const o = au.createOscillator(), v = au.createGain(), s = au.currentTime+at; o.type = type; o.frequency.setValueAtTime(from,s); o.frequency.exponentialRampToValueAtTime(to,s+long*.6); v.gain.setValueAtTime(.0001,s); v.gain.exponentialRampToValueAtTime(loud,s+.012); v.gain.exponentialRampToValueAtTime(.0001,s+long); o.connect(v).connect(au.destination); o.start(s); o.stop(s+long+.02); };
+const plop = at => { tone(520,130,at,.2,.22); tone(900,300,at+.06,.12,.08); }, chime = at => [523.25,659.25,783.99,1046.5].forEach((f,i) => { tone(f,f,at+i*.13,1.3,.11); tone(f*2,f*2,at+i*.13,.7,.025); }), squeak = () => { tone(900,1500,0,.09,.1,"triangle"); tone(1400,850,.09,.13,.08,"triangle"); };
+const celebrate = () => { if (calm.matches) { chime(0); return; } party = { at:t }; $("middle").classList.add("party"); };
+
+const draw = dt => {
+  const now = party ? t-party.at : 9, goal = drag?.on ? drag.level : party && now < 1.12 ? H*.24 : yOf(S.ml);
+  // The level follows the finger closely, and settles softly after it
+  if (calm.matches) level = goal; else if (party && !drag?.on && now < .42) { level += (goal-level)*Math.min(1,dt*9); speed = 0; } else { const pull = drag?.on ? 320 : 90, slow = drag?.on ? 32 : 13; speed += ((goal-level)*pull-speed*slow)*dt; level += speed*dt; }
+  for (let i = 0; i < N; i++) { const l = y[i-1]??y[i], r = y[i+1]??y[i]; v[i] += ((l+r-2*y[i])*420-y[i]*26-v[i]*2.6)*dt; } for (let i = 0; i < N; i++) y[i] = clamp(y[i]+v[i]*dt,-70,70);
+  g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  duckStep(dt); if (paused) return;
+  g.fillStyle = dark ? "#2C6C9A" : "#BFE3F7"; shape(1); g.fill(); duckDraw();
+  const q = g.createLinearGradient(0,level-10,0,H); (dark ? ["#2E8CC9","#1C6BA8","#0F4578"] : ["#8ACDF1","#63B7E8","#3C9BDB"]).forEach((c,i) => q.addColorStop(i/2,c)); g.fillStyle = q; shape(0); g.fill();
+  if (isFull() && (!party || party.done)) { // Swimming in the middle of the water, in a soft light
+    const l = g.createRadialGradient(D.x,D.y-10,10,D.x,D.y-10,150); l.addColorStop(0,dark ? "rgba(190,230,255,.38)" : "rgba(255,255,255,.6)"); l.addColorStop(1,"rgba(255,255,255,0)"); g.fillStyle = l; g.fillRect(D.x-150,D.y-160,300,300); duckDraw();
+  } else { g.save(); shape(0); g.clip(); g.globalAlpha = .28; duckDraw(); g.restore(); }
+  // Light along the surface
+  g.beginPath(); for (let i = 0; i < N; i++) { const x = i*7; g.lineTo(x,level+wave(x,0)+y[i]+.8); } g.strokeStyle = dark ? "rgba(190,230,255,.55)" : "rgba(255,255,255,.9)"; g.lineWidth = 1.6; g.stroke();
+  const deep = H-level;
+  if (!calm.matches && deep > 60 && Math.random() < dt*(S.ml >= S.goal ? 7 : 1.3)) bubbles.push({ x:Math.random()*W, y:H+6, r:1.5+Math.random()*3.6, s:28+Math.random()*46, p:Math.random()*7 });
+  if (party?.burst > t) for (let i = 0; i < 2; i++) if (Math.random() < dt*42) bubbles.push({ x:Math.random()*W, y:H+10, r:2.5+Math.random()**2*13, s:170+Math.random()*260, p:Math.random()*7 });
+  g.lineWidth = 1.1; g.strokeStyle = dark ? "rgba(200,232,255,.45)" : "rgba(255,255,255,.75)";
+  bubbles = bubbles.filter(b => { b.y -= b.s*dt; const x = b.x+Math.sin(t*2+b.p)*4; if (b.y < surface(x)+b.r) { push(x,-14,1.6); return false; } g.beginPath(); g.arc(x,b.y,b.r,0,7); g.stroke(); return true; });
+  g.fillStyle = dark ? "#4FA6DD" : "#74C1EC";
+  drops = drops.filter(d => { d.vy += 900*dt; d.x += d.vx*dt; d.y += d.vy*dt; if (d.vy > 0 && d.y > surface(d.x)) { push(d.x,d.r*16,1.8); return false; } g.beginPath(); g.arc(d.x,d.y,d.r,0,7); g.fill(); return d.y < H+20; });
+};
+let paused = false, last = 0; const loop = now => { const dt = Math.min(.033,(now-last)/1000||.016); last = now; t += dt; paused = true; draw(dt/2); paused = false; draw(dt/2); requestAnimationFrame(loop); };
+
+// ---- The finger: up adds, down takes back, in steps of 50
+const app = $("app"), at = e => { const r = app.getBoundingClientRect(); return { x:e.clientX-r.left, y:e.clientY-r.top }; };
+const tellPlus = d => { $("plus").classList.toggle("on",!!d); if (d) $("plus").textContent = (d > 0 ? "+" : "−")+say(Math.abs(d))+" ml"; };
+app.addEventListener("pointerdown",e => {
+  if (e.button || drag) return; if (e.target.closest("#set")) return; newDay(); const p = at(e); drag = { id:e.pointerId, x:p.x, y0:p.y, y:p.y, time:e.timeStamp, ml0:Math.min(S.ml,S.goal), real:S.ml, on:false, goal:!!e.target.closest("#goal"), level };
+  try { app.setPointerCapture(e.pointerId); } catch (x) {}
+});
+app.addEventListener("pointermove",e => {
+  if (!drag || e.pointerId !== drag.id) return; const p = at(e), far = drag.y0-p.y;
+  if (!drag.on) { if (Math.abs(far) < 7) return; drag.on = true; drag.y0 = p.y; party = null; $("middle").classList.remove("party"); close(); show(); return; }
+  // Past the end the water resists
+  const raw = drag.ml0+mlOf(drag.y0-p.y), over = raw < 0 ? raw : raw > S.goal ? raw-S.goal : 0, base = clamp(raw,0,S.goal), ml = Math.round(base/STEP)*STEP, room = H-FLOOR()-TOP();
+  drag.level = H-FLOOR()-room*base/S.goal-Math.sign(over)*Math.min(H*.03,Math.abs(over)/S.goal*room*.15);
+  const vy = (p.y-drag.y)/Math.max(8,e.timeStamp-drag.time); push(p.x,clamp(vy,-2.2,2.2)*75,7); if (vy < -1.1 && Math.random() < .3) splash(p.x,2,170);
+  drag.x = p.x; drag.y = p.y; drag.time = e.timeStamp;
+  const next = Math.min(ml,HIGH); if (next !== S.ml && !(drag.real > S.goal && next === S.goal)) { S.ml = next; show(); }
+  tellPlus(S.ml-drag.real);
+});
+const up = e => {
+  if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; wake();
+  if (d.on) { const more = S.ml-d.real; tellPlus(0); show(); save(); if (more > 0 && S.ml < S.goal) plop(0); if (more > 0) { push(d.x,-130,6); splash(d.x,Math.min(14,4+more/60|0),250); if (S.ml >= S.goal && d.real < S.goal) celebrate(); } }
+  else if (d.goal && e.type === "pointerup") open(); else if (!$("set").hidden && e.type === "pointerup") close(); else if (e.type === "pointerup" && !party && Math.hypot(d.x-D.x,d.y-(D.y-D.z*.2)) < D.z*.6) { D.hop = 1; squeak(); push(D.x,120,4); }
+};
+app.addEventListener("pointerup",up); app.addEventListener("pointercancel",up);
+app.addEventListener("keydown",e => { if (e.target !== app) return; const k = { ArrowUp:STEP, ArrowRight:STEP, ArrowDown:-STEP, ArrowLeft:-STEP, PageUp:250, PageDown:-250 }[e.key]; if (!k) return; e.preventDefault(); S.ml = clamp(S.ml+k,0,Math.max(S.goal,S.ml)); push(W/2,k > 0 ? -110 : 110,8); show(); save(); if (S.ml >= S.goal && S.ml-k < S.goal) celebrate(); });
+
+// ---- The goal: the water moves to its new level at once
+const open = () => { $("goal").hidden = true; $("set").hidden = false; }, close = () => { $("set").hidden = true; $("goal").hidden = false; };
+const goalTo = n => { const was = S.ml >= S.goal; S.goal = clamp(n,LOW,HIGH); if (!was && S.ml >= S.goal) celebrate(); push(W*.3,-60,9); push(W*.75,60,9); show(); save(); };
+$("goal").onclick = e => { if (!e.detail) { open(); $("ok").focus(); } }; $("ok").onclick = close; $("less").onclick = () => goalTo(S.goal-250); $("more").onclick = () => goalTo(S.goal+250);
+document.querySelectorAll("[data-g]").forEach(b => b.onclick = () => goalTo(+b.dataset.g));
+
+newDay(); size(); level = yOf(S.ml); D.x = isFull() ? W/2 : W*.7; D.y = isFull() ? H*.24 : level; show(); save(); addEventListener("resize",() => { size(); level = yOf(S.ml); }); matchMedia("(prefers-color-scheme:dark)").addEventListener("change",size); new MutationObserver(size).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+document.addEventListener("visibilitychange",() => { if (!document.hidden) newDay(); }); setInterval(newDay,30000); requestAnimationFrame(loop);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+navigator.storage?.persist?.().catch(() => {});
+}
+</script>
+</body>
+</html>
