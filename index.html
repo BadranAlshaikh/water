@@ -46,8 +46,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 #ok{width:100%;height:48px;border-radius:24px;background:#0A6CE0;color:#fff;font-weight:600}
 @media(max-height:600px){#set{margin-top:10px}#plus{height:30px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-/* From the Home Screen: the water goes behind the clock, and a soft tint keeps the white clock readable on the light background */
-@media(display-mode:standalone){html,body{background:#3C9ADB}#app{height:100vh}#app::after{content:"";position:absolute;inset:0 0 auto;height:calc(env(safe-area-inset-top) + 14px);background:linear-gradient(#3F86B6A6,#3F86B600);pointer-events:none}}
+/* From the Home Screen, iOS makes 100% shorter than the screen by the height of the clock. 100vh is the whole screen */
+@media(display-mode:standalone){html,body,#app{height:100vh}body{overflow:visible}html,body{background:#3C9ADB}}
+@media(display-mode:standalone) and (prefers-color-scheme:dark){html,body{background:#0F4578}}
 </style>
 </head>
 <body>
@@ -200,7 +201,7 @@ document.querySelectorAll("[data-g]").forEach(b => b.onclick = () => goalTo(+b.d
 
 newDay(); size(); level = yOf(S.ml); D.x = isFull() ? W/2 : W*.7; D.y = isFull() ? H*.24 : level; show(); save(); addEventListener("resize",() => { size(); level = yOf(S.ml); }); matchMedia("(prefers-color-scheme:dark)").addEventListener("change",size); new MutationObserver(size).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 document.addEventListener("visibilitychange",() => { if (!document.hidden) newDay(); }); setInterval(newDay,30000); requestAnimationFrame(loop);
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange",() => { if (had) location.reload(); }); navigator.serviceWorker.register("sw.js").catch(() => {}); }
 navigator.storage?.persist?.().catch(() => {});
 }
 </script>
