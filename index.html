@@ -44,6 +44,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 #now{font-size:24px;font-weight:500;font-variant-numeric:tabular-nums}
 .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 0}.quick button{height:44px;border-radius:15px;font-size:15px;font-weight:500;background:var(--glass)}.quick [aria-pressed=true]{background:var(--ink);color:var(--air)}
 #ok{width:100%;height:48px;border-radius:24px;background:#0A6CE0;color:#fff;font-weight:600}
+/* The start: the duck jumps in under the name, then the number comes */
+#name{position:absolute;inset:0;display:grid;place-items:center;padding-bottom:60px;font-size:46px;font-weight:700;letter-spacing:-.01em;pointer-events:none;opacity:0;transform:translateY(14px);transition:opacity .4s cubic-bezier(.2,.7,.3,1),transform .4s cubic-bezier(.2,.7,.3,1)}#name.on{opacity:1;transform:none}#name.off{opacity:0;transform:none;transition:opacity .3s}
+#middle{transition:opacity .4s}.start #middle{opacity:0}.start #goal{pointer-events:none}
 @media(max-height:600px){#set{margin-top:10px}#plus{height:30px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 /* From the Home Screen, iOS makes 100% shorter than the screen by the height of the clock. 100vh is the whole screen */
@@ -52,8 +55,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%}
 </style>
 </head>
 <body>
-<main id="app" tabindex="0" role="slider" aria-label="Water today" aria-valuemin="0" aria-orientation="vertical">
+<main id="app" class="start" tabindex="0" role="slider" aria-label="Water today" aria-valuemin="0" aria-orientation="vertical">
   <canvas id="water" aria-hidden="true"></canvas>
+  <div id="name" aria-hidden="true">Water</div>
   <div id="middle">
     <div id="plus" aria-hidden="true">+50 ml</div>
     <div id="count"><div id="digits" aria-hidden="true"></div><span id="unit">ml</span></div>
@@ -134,8 +138,19 @@ const duck = (x,top,z,lean) => {
 };
 // ---- Where the duck is: on the water, or once the glass is full, swimming above the number
 let party = null, D = { x:0, y:0, vx:0, vy:0, a:0, z:84, hop:0 };
-const isFull = () => S.ml >= S.goal && !drag?.on;
+const isFull = () => S.ml >= S.goal && !drag?.on && !intro;
+// ---- The start: the duck falls into a little water, and at 1.6 seconds the water goes to where it is today. A touch skips the rest
+const JUMP = .1, SPLASH = .62, GO = 1.6, SHOWN = 1.95; let intro = calm.matches ? null : { done:false }, started = false, rise = null;
+const go = () => { if (intro) rise = { at:t, from:level }; intro = null; }, risen = () => rise ? .5-Math.cos(Math.PI*clamp((t-rise.at)/.9,0,1))/2 : 1;
+const begin = () => { started = true; go(); $("name").className = "off"; $("app").classList.remove("start"); };
+const introStep = () => { if (started) return; if (!intro && calm.matches) return begin(); if (t > .75 && t < 1.75) $("name").className = "on"; if (t >= 1.75) $("name").className = "off"; if (t >= GO) go(); if (t >= SHOWN) begin(); };
 const duckStep = dt => {
+  introStep();
+  if (intro && !intro.done) {
+    const u = clamp((t-JUMP)/(SPLASH-JUMP),0,1), end = surface(D.x); D.y = -40+(end+40)*u*u; D.a = -.5+.62*u; if (u < 1) return;
+    intro.done = true; D.vx = 0; D.vy = 700; push(D.x,340,6);
+    for (let i = 0; i < 22; i++) { const a = -Math.PI/2+(i/21-.5)*1.9, f = 600+(i*83)%190*2; drops.push({ x:D.x+(i%2 ? 16 : -16), y:end-2, vx:Math.cos(a)*f, vy:Math.sin(a)*f, r:2+i*7%4, k:4.6 }); }
+  }
   const now = party ? t-party.at : 0;
   if (party && now < 1.12) {
     // The hop, once around, and the landing
@@ -147,6 +162,7 @@ const duckStep = dt => {
   D.z += ((under ? 104 : side ? 60 : 84)-D.z)*Math.min(1,dt*4);
   D.vx += ((tx-D.x)*(under ? 14 : 7)-D.vx*5)*dt; D.x += D.vx*dt;
   const pull = under ? 16 : 260; D.vy += ((ty-D.y)*pull-D.vy*(under ? 5.4 : 17))*dt; D.y += D.vy*dt;
+  if (under && rise) D.y = Math.max(D.y,surface(D.x));
   if (D.hop > 0) { D.hop = Math.max(0,D.hop-dt/.5); }
   const slope = under ? Math.sin(t*.9)*.16+clamp(D.vx/W*.5-K.lean*.35,-.6,.6) : clamp(Math.atan((surface(D.x+16)-surface(D.x-16))/32)*.9,-.6,.6); D.a += (slope-D.a)*Math.min(1,dt*8);
 };
@@ -158,9 +174,12 @@ const plop = at => { tone(520,130,at,.2,.22); tone(900,300,at+.06,.12,.08); }, c
 const celebrate = () => { if (calm.matches) { chime(0); return; } party = { at:t }; $("middle").classList.add("party"); };
 
 const draw = dt => {
-  const now = party ? t-party.at : 9, goal = drag?.on ? drag.level : party && now < 1.12 ? H*.24 : yOf(S.ml);
+  const now = party ? t-party.at : 9, goal = drag?.on ? drag.level : intro ? yOf(0)-34 : party && now < 1.12 ? H*.24 : yOf(S.ml);
   // The level follows the finger closely, and settles softly after it
-  if (calm.matches) level = goal; else if (party && !drag?.on && now < .42) { level += (goal-level)*Math.min(1,dt*9); speed = 0; } else { const pull = drag?.on ? 320 : 90, slow = drag?.on ? 32 : 13; speed += ((goal-level)*pull-speed*slow)*dt; level += speed*dt; }
+  if (drag?.on) rise = null;
+  if (calm.matches) level = goal; else if (rise) { // From the start to today's level, with the duck on top
+    const was = level; level = rise.from+(goal-rise.from)*risen(); if (!isFull()) D.y += level-was; speed = 0; if (t > rise.at+.9) rise = null; }
+  else if (party && !drag?.on && now < .42) { level += (goal-level)*Math.min(1,dt*9); speed = 0; } else { const pull = drag?.on ? 320 : 90, slow = drag?.on ? 32 : 13; speed += ((goal-level)*pull-speed*slow)*dt; level += speed*dt; }
   for (let i = 0; i < N; i++) { const l = y[i-1]??y[i], r = y[i+1]??y[i]; v[i] += ((l+r-2*y[i])*420-y[i]*26-v[i]*2.6)*dt; } for (let i = 0; i < N; i++) y[i] = clamp(y[i]+v[i]*dt,-70,70);
   if (!calm.matches) tiltStep(dt);
   g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
@@ -168,7 +187,7 @@ const draw = dt => {
   g.fillStyle = dark ? "#2C6C9A" : "#BFE3F7"; shape(1); g.fill(); duckDraw();
   const q = g.createLinearGradient(0,level-10,0,H); (dark ? ["#2E8CC9","#1C6BA8","#0F4578"] : ["#8ACDF1","#63B7E8","#3C9BDB"]).forEach((c,i) => q.addColorStop(i/2,c)); g.fillStyle = q; shape(0); g.fill();
   if (isFull() && (!party || party.done)) { // Swimming in the middle of the water, in a soft light
-    const l = g.createRadialGradient(D.x,D.y-10,10,D.x,D.y-10,150); l.addColorStop(0,dark ? "rgba(190,230,255,.38)" : "rgba(255,255,255,.6)"); l.addColorStop(1,"rgba(255,255,255,0)"); g.fillStyle = l; g.fillRect(D.x-150,D.y-160,300,300); duckDraw();
+    g.globalAlpha = risen(); const l = g.createRadialGradient(D.x,D.y-10,10,D.x,D.y-10,150); l.addColorStop(0,dark ? "rgba(190,230,255,.38)" : "rgba(255,255,255,.6)"); l.addColorStop(1,"rgba(255,255,255,0)"); g.fillStyle = l; g.fillRect(D.x-150,D.y-160,300,300); g.globalAlpha = 1; duckDraw();
   } else { g.save(); shape(0); g.clip(); g.globalAlpha = .28; duckDraw(); g.restore(); }
   // Light along the surface
   g.beginPath(); for (let i = 0; i < N; i++) { const x = i*7; g.lineTo(x,level+wave(x,0)+y[i]+.8); } g.strokeStyle = dark ? "rgba(190,230,255,.55)" : "rgba(255,255,255,.9)"; g.lineWidth = 1.6; g.stroke();
@@ -178,7 +197,7 @@ const draw = dt => {
   g.lineWidth = 1.1; g.strokeStyle = dark ? "rgba(200,232,255,.45)" : "rgba(255,255,255,.75)";
   bubbles = bubbles.filter(b => { b.y -= b.s*dt; b.x -= K.lean*b.s*.8*dt; const x = b.x+Math.sin(t*2+b.p)*4; if (b.y < surface(x)+b.r) { push(x,-14,1.6); return false; } g.beginPath(); g.arc(x,b.y,b.r,0,7); g.stroke(); return true; });
   g.fillStyle = dark ? "#4FA6DD" : "#74C1EC";
-  drops = drops.filter(d => { d.vy += 900*dt; d.vx += K.lean*700*dt; d.x += d.vx*dt; d.y += d.vy*dt; if (d.vy > 0 && d.y > surface(d.x)) { push(d.x,d.r*16,1.8); return false; } g.beginPath(); g.arc(d.x,d.y,d.r,0,7); g.fill(); return d.y < H+20; });
+  drops = drops.filter(d => { d.vy += 900*(d.k||1)*dt; d.vx += K.lean*700*dt; d.x += d.vx*dt; d.y += d.vy*dt; if (d.vy > 0 && d.y > surface(d.x)) { push(d.x,d.r*16,1.8); return false; } g.beginPath(); g.arc(d.x,d.y,d.r,0,7); g.fill(); return d.y < H+20; });
 };
 let paused = false, last = 0; const loop = now => { const dt = Math.min(.033,(now-last)/1000||.016); last = now; t += dt; paused = true; draw(dt/2); paused = false; draw(dt/2); requestAnimationFrame(loop); };
 
@@ -186,7 +205,7 @@ let paused = false, last = 0; const loop = now => { const dt = Math.min(.033,(no
 const app = $("app"), at = e => { const r = app.getBoundingClientRect(); return { x:e.clientX-r.left, y:e.clientY-r.top }; };
 const tellPlus = d => { $("plus").classList.toggle("on",!!d); if (d) $("plus").textContent = (d > 0 ? "+" : "−")+say(Math.abs(d))+" ml"; };
 app.addEventListener("pointerdown",e => {
-  if (e.button || drag) return; if (e.target.closest("#set")) return; newDay(); const p = at(e); drag = { id:e.pointerId, x:p.x, y0:p.y, y:p.y, time:e.timeStamp, ml0:Math.min(S.ml,S.goal), real:S.ml, on:false, goal:!!e.target.closest("#goal"), level };
+  if (e.button || drag) return; if (e.target.closest("#set")) return; newDay(); const p = at(e), skip = !started; if (skip) begin(); drag = { skip, id:e.pointerId, x:p.x, y0:p.y, y:p.y, time:e.timeStamp, ml0:Math.min(S.ml,S.goal), real:S.ml, on:false, goal:!!e.target.closest("#goal"), level };
   try { app.setPointerCapture(e.pointerId); } catch (x) {}
 });
 app.addEventListener("pointermove",e => {
@@ -205,10 +224,11 @@ app.addEventListener("pointermove",e => {
 const up = e => {
   if (!drag || e.pointerId !== drag.id) return; const d = drag; drag = null; wake();
   if (d.on) { const more = S.ml-d.real; tellPlus(0); show(); save(); if (more > 0 && S.ml < S.goal) plop(0); if (more > 0) { push(d.x,-130,6); splash(d.x,Math.min(14,4+more/60|0),250); if (S.ml >= S.goal && d.real < S.goal) celebrate(); } }
+  else if (d.skip) return;
   else if (d.goal && e.type === "pointerup") open(); else if (!$("set").hidden && e.type === "pointerup") close(); else if (e.type === "pointerup" && !party && Math.hypot(d.x-D.x,d.y-(D.y-D.z*.2)) < D.z*.6) { D.hop = 1; motion(); squeak(); push(D.x,120,4); }
 };
 app.addEventListener("pointerup",up); app.addEventListener("pointercancel",up);
-app.addEventListener("keydown",e => { if (e.target !== app) return; const k = { ArrowUp:STEP, ArrowRight:STEP, ArrowDown:-STEP, ArrowLeft:-STEP, PageUp:250, PageDown:-250 }[e.key]; if (!k) return; e.preventDefault(); S.ml = clamp(S.ml+k,0,Math.max(S.goal,S.ml)); push(W/2,k > 0 ? -110 : 110,8); show(); save(); if (S.ml >= S.goal && S.ml-k < S.goal) celebrate(); });
+app.addEventListener("keydown",e => { if (e.target !== app) return; const k = { ArrowUp:STEP, ArrowRight:STEP, ArrowDown:-STEP, ArrowLeft:-STEP, PageUp:250, PageDown:-250 }[e.key]; if (!k) return; e.preventDefault(); if (!started) begin(); S.ml = clamp(S.ml+k,0,Math.max(S.goal,S.ml)); push(W/2,k > 0 ? -110 : 110,8); show(); save(); if (S.ml >= S.goal && S.ml-k < S.goal) celebrate(); });
 
 // ---- The goal: the water moves to its new level at once
 const open = () => { $("goal").hidden = true; $("set").hidden = false; }, close = () => { $("set").hidden = true; $("goal").hidden = false; };
@@ -216,7 +236,7 @@ const goalTo = n => { const was = S.ml >= S.goal; S.goal = clamp(n,LOW,HIGH); if
 $("goal").onclick = e => { if (!e.detail) { open(); $("ok").focus(); } }; $("ok").onclick = close; $("less").onclick = () => goalTo(S.goal-250); $("more").onclick = () => goalTo(S.goal+250);
 document.querySelectorAll("[data-g]").forEach(b => b.onclick = () => goalTo(+b.dataset.g));
 
-newDay(); size(); level = yOf(S.ml); D.x = isFull() ? W/2 : W*.7; D.y = isFull() ? H*.24 : level; show(); save(); addEventListener("resize",() => { size(); level = yOf(S.ml); }); matchMedia("(prefers-color-scheme:dark)").addEventListener("change",size); new MutationObserver(size).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+newDay(); size(); level = intro ? yOf(0)-34 : yOf(S.ml); D.x = isFull() ? W/2 : W*.7; D.y = intro ? -40 : isFull() ? H*.24 : level; if (!intro) begin(); show(); save(); addEventListener("resize",() => { size(); level = intro ? yOf(0)-34 : yOf(S.ml); if (intro) D.x = W*.7; }); matchMedia("(prefers-color-scheme:dark)").addEventListener("change",size); new MutationObserver(size).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
 document.addEventListener("visibilitychange",() => { if (!document.hidden) newDay(); }); setInterval(newDay,30000); requestAnimationFrame(loop);
 if ("serviceWorker" in navigator) { const had = navigator.serviceWorker.controller; navigator.serviceWorker.addEventListener("controllerchange",() => { if (had) location.reload(); }); navigator.serviceWorker.register("sw.js").catch(() => {}); }
 navigator.storage?.persist?.().catch(() => {});
